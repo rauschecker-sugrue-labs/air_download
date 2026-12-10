@@ -103,6 +103,17 @@ air_download --mrn 12345 -c ~/air_login.txt --search-only -o output/
 air_download 11111111  -c ~/air_login.txt --search-only -o output/
 ```
 
+**List the series of an exam (no download):**
+
+```bash
+air_download 11111111 -c ~/air_login.txt --list-series             # all series
+air_download 11111111 -c ~/air_login.txt --list-series -s "t1,dti"  # matching series only
+air_download --mrn 12345 -c ~/air_login.txt --list-series -xm MR    # every MR exam of a patient
+```
+
+Prints, for each exam, the series number, image count and description. Use it to check
+which series exist before choosing `-s` filters.
+
 **Filter by modality, description, or series:**
 
 ```bash
@@ -148,7 +159,7 @@ usage: air_download [-h] [--url URL] [-c CRED_PATH] [-o OUTPUT] [-pf PROFILE]
                     [-xd-exclude EXAM_DESCRIPTION_EXCLUSION]
                     [-s SERIES_INCLUSION]
                     [-s-exclude SERIES_EXCLUSION]
-                    [--search-only] [-v] [-q]
+                    [--search-only] [--list-series] [-v] [-q]
                     [ACCESSION]
 
 Command line interface to the Automated Image Retrieval (AIR) Portal.
@@ -207,6 +218,10 @@ options:
                         --mrn. Prints a summary table to stdout. If -o is
                         also provided, writes results to
                         <output>/accessions.csv. (default: False)
+  --list-series         List the series of each matching exam (number,
+                        description, image count) without downloading. Works
+                        with both ACCESSION and --mrn, and honours the exam
+                        and series filters. (default: False)
   -v, --verbose         Enable verbose (DEBUG level) logging. (default: False)
   -q, --quiet           Suppress all output except errors. (default: False)
 ```
@@ -250,6 +265,10 @@ client.download(
     series_inclusion="t1,t2",
     series_exclusion="scout"
 )
+
+# List the series of an exam (no download)
+exam = client.search(accession="11111111")[0]
+series = client.list_series(exam, series_inclusion="dti")
 
 # List projects and profiles
 projects = client.list_projects()

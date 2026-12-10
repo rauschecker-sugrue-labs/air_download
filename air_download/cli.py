@@ -152,6 +152,15 @@ def parse_args() -> argparse.Namespace:
             "If -o is also provided, writes results to <output>/accessions.csv."
         ),
     )
+    parser.add_argument(
+        "--list-series",
+        action="store_true",
+        help=(
+            "List the series of each matching exam (number, description, "
+            "image count) without downloading. Works with both ACCESSION "
+            "and --mrn, and honours the exam and series filters."
+        ),
+    )
     # Hidden backward-compatibility alias
     parser.add_argument(
         "--only-return-accessions",
@@ -212,6 +221,36 @@ def _print_exams_table(exams: list[dict[str, Any]]) -> None:
         )
 
 
+def _series_sort_key(series: dict[str, Any]) -> tuple[int, str]:
+    """Sort series numerically by series number, unknown numbers last."""
+    number = series.get("seriesNumber")
+    try:
+        return (int(number), "")
+    except (TypeError, ValueError):
+        return (sys.maxsize, str(number))
+
+
+def _print_series_table(exam: dict[str, Any], series: list[dict[str, Any]]) -> None:
+    """Print the series of one exam as a formatted table to stdout.
+
+    Args:
+        exam: Exam dictionary from the API.
+        series: Series dictionaries of that exam.
+    """
+    date = (exam.get("dateTime") or "")[:10]
+    print(
+        f"{exam.get('accessionNumber', '')}  {date}  "
+        f"{exam.get('modality', '')}  {exam.get('description') or ''}  "
+        f"({len(series)} series)"
+    )
+    print(f"  {'Series':>7}  {'Images':>7}  Description")
+    for s in sorted(series, key=_series_sort_key):
+        print(
+            f"  {str(s.get('seriesNumber', '')):>7}  "
+            f"{str(s.get('imageCount', '')):>7}  {s.get('description') or ''}"
+        )
+
+
 def _configure_logging(verbose: bool = False, quiet: bool = False) -> None:
     """Configure logging based on verbosity flags.
 
@@ -261,6 +300,26 @@ def main(args: argparse.Namespace) -> None:
                     f"  ID: {profile['id']}, Name: {profile['name']}, "
                     f"Description: {profile['description']}"
                 )
+        return
+
+    if args.list_series:
+        exams = client.search(
+            accession=args.acc,
+            mrn=args.mrn,
+            exam_modality_inclusion=args.exam_modality_inclusion,
+            exam_description_inclusion=args.exam_description_inclusion,
+            exam_modality_exclusion=args.exam_modality_exclusion,
+            exam_description_exclusion=args.exam_description_exclusion,
+        )
+        for i, exam in enumerate(exams):
+            if i:
+                print()
+            series = client.list_series(
+                exam,
+                series_inclusion=args.series_inclusion,
+                series_exclusion=args.series_exclusion,
+            )
+            _print_series_table(exam, series)
         return
 
     exams = client.download(

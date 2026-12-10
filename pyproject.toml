@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "air_download"
-version = "0.3.0"
+version = "0.4.0"
 description = "Command line interface to the Automated Image Retrieval (AIR) Portal. Originally developed by John Colby."
 readme = "README.md"
 license = {text = "MIT"}
