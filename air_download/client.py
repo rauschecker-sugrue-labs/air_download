@@ -13,11 +13,32 @@ from dotenv import dotenv_values
 from tqdm import tqdm
 
 from air_download.filters import apply_exclusion_filter, apply_inclusion_filter
-from air_download.utils import build_exam_output_path, write_exams_csv
+from air_download.utils import build_exam_output_path, count_zip_images, write_exams_csv
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_SOURCE_ID = 1
+
+
+class IncompleteDownloadError(RuntimeError):
+    """Raised when a downloaded zip holds fewer images than AIR announced.
+
+    AIR can close an export early (for example when a large exam takes
+    longer than the session lasts) and still send a valid zip, so the
+    archive alone does not show that series are missing.
+
+    Attributes:
+        incomplete: ``(zip_path, received, expected)`` for each short zip;
+            ``received`` is -1 if the zip cannot be read.
+    """
+
+    def __init__(self, incomplete: list[tuple[Path, int, int]]) -> None:
+        self.incomplete = incomplete
+        details = ", ".join(
+            f"{path.name}: {received} of {expected} images"
+            for path, received, expected in incomplete
+        )
+        super().__init__(f"Incomplete download(s): {details}")
 
 
 class AIRClient:
@@ -397,6 +418,11 @@ class AIRClient:
         Returns:
             List of exam dictionaries if ``search_only`` is True, None
             otherwise.
+
+        Raises:
+            IncompleteDownloadError: If any downloaded zip holds fewer images
+                than AIR announced for its series. The other exams are still
+                downloaded; short zips are kept on disk.
         """
         exams = self.search(
             accession=accession,
@@ -420,13 +446,14 @@ class AIRClient:
         if output is None:
             output = Path(".")
 
+        incomplete = []
         for i, study in tqdm(
             enumerate(exams),
             desc="Downloading exams",
             leave=True,
             total=len(exams),
         ):
-            self._download_single_exam(
+            result = self._download_single_exam(
                 study=study,
                 exam_index=i,
                 output=output,
@@ -435,7 +462,11 @@ class AIRClient:
                 series_inclusion=series_inclusion,
                 series_exclusion=series_exclusion,
             )
+            if result is not None:
+                incomplete.append(result)
 
+        if incomplete:
+            raise IncompleteDownloadError(incomplete)
         return None
 
     def _download_single_exam(
@@ -447,8 +478,11 @@ class AIRClient:
         profile: int,
         series_inclusion: str | None,
         series_exclusion: str | None = None,
-    ) -> None:
+    ) -> tuple[Path, int, int] | None:
         """Download a single exam (study) from the API.
+
+        After writing the zip, compares its number of images with the
+        ``imageCount`` AIR reports for the requested series.
 
         Args:
             study: The exam/study object from the API.
@@ -458,6 +492,10 @@ class AIRClient:
             profile: Anonymization profile ID.
             series_inclusion: Comma-separated series filter patterns.
             series_exclusion: Comma-separated series exclusion patterns.
+
+        Returns:
+            ``(zip_path, received, expected)`` if the zip holds fewer images
+            than expected or cannot be read, None otherwise.
         """
         exam_output_fp = build_exam_output_path(output, study, exam_index)
 
@@ -467,7 +505,7 @@ class AIRClient:
                 "No series found for %s. Check your search parameters.",
                 exam_output_fp.stem,
             )
-            return
+            return None
 
         # download/start may return non-2xx with a JSON body containing
         # error details (e.g. invalid project/profile), so skip automatic
@@ -520,3 +558,16 @@ class AIRClient:
                 if chunk:
                     fd.write(chunk)
                     progress_bar.update(len(chunk))
+
+        received, expected = count_zip_images(exam_output_fp, series)
+        if received < expected:
+            logger.error(
+                "Incomplete download %s: %s of %d images. AIR may have "
+                "closed the export early; download it again.",
+                exam_output_fp.name,
+                "unreadable zip" if received < 0 else received,
+                expected,
+            )
+            return exam_output_fp, received, expected
+        logger.info("%s: %d images, complete.", exam_output_fp.name, received)
+        return None

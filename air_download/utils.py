@@ -2,6 +2,7 @@
 
 import csv
 import logging
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +17,33 @@ _CSV_HEADER = [
     "description",
     "image_count",
 ]
+
+
+def count_zip_images(
+    zip_path: Path, series: list[dict[str, Any]]
+) -> tuple[int, int]:
+    """Count the images in a downloaded zip and the images AIR announced.
+
+    Args:
+        zip_path: Path of the downloaded zip.
+        series: Series dictionaries requested for that zip (``imageCount``).
+
+    Returns:
+        ``(received, expected)``. ``received`` is -1 if the zip cannot be
+        read.
+    """
+    expected = 0
+    for s in series:
+        try:
+            expected += int(s.get("imageCount") or 0)
+        except (TypeError, ValueError):
+            pass
+    try:
+        with zipfile.ZipFile(zip_path) as z:
+            received = sum(1 for n in z.namelist() if not n.endswith("/"))
+    except (OSError, zipfile.BadZipFile):
+        received = -1
+    return received, expected
 
 
 def build_exam_output_path(

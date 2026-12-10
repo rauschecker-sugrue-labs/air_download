@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from air_download.client import AIRClient
+from air_download.client import AIRClient, IncompleteDownloadError
 
 logger = logging.getLogger(__name__)
 
@@ -322,20 +322,24 @@ def main(args: argparse.Namespace) -> None:
             _print_series_table(exam, series)
         return
 
-    exams = client.download(
-        accession=args.acc,
-        mrn=args.mrn,
-        output=args.output,
-        project=args.project,
-        profile=args.profile,
-        exam_modality_inclusion=args.exam_modality_inclusion,
-        exam_description_inclusion=args.exam_description_inclusion,
-        exam_modality_exclusion=args.exam_modality_exclusion,
-        exam_description_exclusion=args.exam_description_exclusion,
-        series_inclusion=args.series_inclusion,
-        series_exclusion=args.series_exclusion,
-        search_only=args.search_only,
-    )
+    try:
+        exams = client.download(
+            accession=args.acc,
+            mrn=args.mrn,
+            output=args.output,
+            project=args.project,
+            profile=args.profile,
+            exam_modality_inclusion=args.exam_modality_inclusion,
+            exam_description_inclusion=args.exam_description_inclusion,
+            exam_modality_exclusion=args.exam_modality_exclusion,
+            exam_description_exclusion=args.exam_description_exclusion,
+            series_inclusion=args.series_inclusion,
+            series_exclusion=args.series_exclusion,
+            search_only=args.search_only,
+        )
+    except IncompleteDownloadError as e:
+        logger.error("%s", e)
+        sys.exit(1)
 
     if args.search_only and exams:
         if args.output is None:
