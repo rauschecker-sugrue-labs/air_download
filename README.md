@@ -114,6 +114,13 @@ air_download --mrn 12345 -c ~/air_login.txt --list-series -xm MR    # every MR e
 Prints, for each exam, the series number, image count and description. Use it to check
 which series exist before choosing `-s` filters.
 
+**Incomplete downloads:** after each zip is written, its number of images is compared with
+the image counts AIR reports for the requested series. AIR can close an export early (for
+example when a large exam takes longer than the session lasts) and still send a valid zip;
+in that case the CLI logs an error and exits with status 1, and the Python API raises
+`IncompleteDownloadError` once the other exams are downloaded. The short zip is kept;
+download it again.
+
 **Filter by modality, description, or series:**
 
 ```bash
