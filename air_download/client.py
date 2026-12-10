@@ -276,6 +276,34 @@ class AIRClient:
 
         return exams
 
+    def list_series(
+        self,
+        study: dict[str, Any],
+        series_inclusion: str | None = None,
+        series_exclusion: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """List the series of an exam without downloading it.
+
+        Args:
+            study: An exam dictionary returned by :meth:`search`.
+            series_inclusion: Comma-separated series description filter
+                patterns.
+            series_exclusion: Comma-separated series description exclusion
+                patterns.
+
+        Returns:
+            List of series dictionaries (keys include ``seriesNumber``,
+            ``description``, ``modality`` and ``imageCount``), after
+            filtering.
+        """
+        series = self._post(
+            "secure/search/series",
+            headers=self._auth_header,
+            json=study,
+        ).json()
+        series = apply_inclusion_filter(series, "description", series_inclusion)
+        return apply_exclusion_filter(series, "description", series_exclusion)
+
     def _check_download_started(
         self, download_info: dict[str, Any], project: int
     ) -> bool:
@@ -433,14 +461,7 @@ class AIRClient:
         """
         exam_output_fp = build_exam_output_path(output, study, exam_index)
 
-        series = self._post(
-            "secure/search/series",
-            headers=self._auth_header,
-            json=study,
-        ).json()
-
-        series = apply_inclusion_filter(series, "description", series_inclusion)
-        series = apply_exclusion_filter(series, "description", series_exclusion)
+        series = self.list_series(study, series_inclusion, series_exclusion)
         if not series:
             logger.warning(
                 "No series found for %s. Check your search parameters.",
